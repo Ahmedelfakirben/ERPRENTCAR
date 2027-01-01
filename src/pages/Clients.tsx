@@ -455,136 +455,142 @@ const Clients = () => {
               </div>
 
               {/* Document Photos Section */}
-              <div className="mt-8 pt-6 border-t border-dashed">
-                <h3 className="text-sm font-bold mb-4 flex items-center gap-2">
-                  <Camera size={16} className="text-primary" />
-                  {isAr ? 'صور الوثائق (وجهين)' : 'Photos des Documents (Recto/Verso)'}
-                </h3>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {/* CIN Photos */}
-                  <div className="p-4 bg-surface-2 rounded-xl border border-border">
-                    <label className="text-xs font-bold text-secondary uppercase mb-3 block">CIN / Carte National</label>
-                    <div className="flex gap-4">
-                      <div className="document-upload-box relative flex-1">
-                        <span className="text-[10px] text-center mb-1 block">Recto (Front)</span>
-                        <div className={`upload-preview-square ${formData.cin_front ? 'has-image' : ''}`}>
-                          {formData.cin_front ? (
-                            <img src={formData.cin_front} alt="CIN Front" />
-                          ) : (
-                            <div className="flex flex-col items-center">
-                               {isScanning ? <Loader2 className="animate-spin text-primary" /> : <Plus size={20} />}
-                            </div>
-                          )}
-                          <ImageUpload 
-                            bucket="clients" 
-                            useCamera={true}
-                            onUploadComplete={(url) => {
-                              setFormData(prev => ({...prev, cin_front: url}));
-                            }} 
-                          />
-                        </div>
-                      </div>
+              <div className="client-docs-section">
+                <div className="client-docs-header">
+                  <div className="client-docs-title">
+                    <span className="client-docs-icon">
+                      <Camera size={16} />
+                    </span>
+                    <div>
+                      <h3>{isAr ? 'صور الوثائق (وجهين)' : 'Photos des Documents (Recto / Verso)'}</h3>
+                      <p>{isAr ? 'أرفق صور الوثائق ثم اضغط على استخراج البيانات' : 'Ajoutez les photos puis lancez l’extraction automatique'}</p>
+                    </div>
+                  </div>
+                </div>
 
-                      <div className="document-upload-box relative flex-1">
-                        <span className="text-[10px] text-center mb-1 block">Verso (Back)</span>
-                        <div className={`upload-preview-square ${formData.cin_back ? 'has-image' : ''}`}>
-                          {formData.cin_back ? (
-                            <img src={formData.cin_back} alt="CIN Back" />
-                          ) : (
-                            <Plus size={20} />
-                          )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, cin_back: url}))} />
-                        </div>
+                <div className="client-docs-cards">
+                  {/* CIN Photos */}
+                  <div className="client-doc-card">
+                    <div className="client-doc-card-header">
+                      <span className="client-doc-card-title">
+                        <CreditCard size={15} />
+                        CIN / Carte Nationale
+                      </span>
+                      <span className={`client-doc-badge ${(formData.cin_front || formData.cin_back) ? 'has-files' : ''}`}>
+                        {(formData.cin_front ? 1 : 0) + (formData.cin_back ? 1 : 0)}/2
+                      </span>
+                    </div>
+                    <div className="client-doc-grid">
+                      <div className="client-doc-slot">
+                        <span className="client-doc-slot-label">{isAr ? 'الأمام (Recto)' : 'Recto (Front)'}</span>
+                        <ImageUpload
+                          bucket="clients"
+                          useCamera={true}
+                          currentImage={formData.cin_front}
+                          onUploadComplete={(url) => setFormData(prev => ({ ...prev, cin_front: url }))}
+                        />
+                      </div>
+                      <div className="client-doc-slot">
+                        <span className="client-doc-slot-label">{isAr ? 'الخلف (Verso)' : 'Verso (Back)'}</span>
+                        <ImageUpload
+                          bucket="clients"
+                          useCamera={true}
+                          currentImage={formData.cin_back}
+                          onUploadComplete={(url) => setFormData(prev => ({ ...prev, cin_back: url }))}
+                        />
                       </div>
                     </div>
                   </div>
 
                   {/* License Photos */}
-                  <div className="p-4 bg-surface-2 rounded-xl border border-border">
-                    <label className="text-xs font-bold text-secondary uppercase mb-3 block">{isAr ? 'رخصة السياقة' : 'Permis de Conduire'}</label>
-                    <div className="flex gap-4">
-                      <div className="document-upload-box relative flex-1">
-                        <span className="text-[10px] text-center mb-1 block">Recto (Front)</span>
-                        <div className={`upload-preview-square ${formData.license_front ? 'has-image' : ''}`}>
-                          {formData.license_front ? (
-                            <img src={formData.license_front} alt="License Front" />
-                          ) : (
-                            <Plus size={20} />
-                          )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, license_front: url}))} />
-                        </div>
+                  <div className="client-doc-card">
+                    <div className="client-doc-card-header">
+                      <span className="client-doc-card-title">
+                        <Award size={15} />
+                        {isAr ? 'رخصة السياقة' : 'Permis de Conduire'}
+                      </span>
+                      <span className={`client-doc-badge ${(formData.license_front || formData.license_back) ? 'has-files' : ''}`}>
+                        {(formData.license_front ? 1 : 0) + (formData.license_back ? 1 : 0)}/2
+                      </span>
+                    </div>
+                    <div className="client-doc-grid">
+                      <div className="client-doc-slot">
+                        <span className="client-doc-slot-label">{isAr ? 'الأمام (Recto)' : 'Recto (Front)'}</span>
+                        <ImageUpload
+                          bucket="clients"
+                          useCamera={true}
+                          currentImage={formData.license_front}
+                          onUploadComplete={(url) => setFormData(prev => ({ ...prev, license_front: url }))}
+                        />
                       </div>
-                      <div className="document-upload-box relative flex-1">
-                        <span className="text-[10px] text-center mb-1 block">Verso (Back)</span>
-                        <div className={`upload-preview-square ${formData.license_back ? 'has-image' : ''}`}>
-                          {formData.license_back ? (
-                            <img src={formData.license_back} alt="License Back" />
-                          ) : (
-                            <Plus size={20} />
-                          )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, license_back: url}))} />
-                        </div>
+                      <div className="client-doc-slot">
+                        <span className="client-doc-slot-label">{isAr ? 'الخلف (Verso)' : 'Verso (Back)'}</span>
+                        <ImageUpload
+                          bucket="clients"
+                          useCamera={true}
+                          currentImage={formData.license_back}
+                          onUploadComplete={(url) => setFormData(prev => ({ ...prev, license_back: url }))}
+                        />
                       </div>
                     </div>
                   </div>
 
                   {/* Passport Photos */}
-                  <div className="p-4 bg-surface-2 rounded-xl border border-border">
-                    <label className="text-xs font-bold text-secondary uppercase mb-3 block">{isAr ? 'جواز السفر' : 'Passeport'}</label>
-                    <div className="flex gap-4">
-                      <div className="document-upload-box relative flex-1">
-                        <span className="text-[10px] text-center mb-1 block">Recto (Front)</span>
-                        <div className={`upload-preview-square ${formData.passport_front ? 'has-image' : ''}`}>
-                          {formData.passport_front ? (
-                            <img src={formData.passport_front} alt="Passport Front" />
-                          ) : (
-                            <Plus size={20} />
-                          )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, passport_front: url}))} />
-                        </div>
+                  <div className="client-doc-card">
+                    <div className="client-doc-card-header">
+                      <span className="client-doc-card-title">
+                        <User size={15} />
+                        {isAr ? 'جواز السفر' : 'Passeport'}
+                      </span>
+                      <span className={`client-doc-badge ${(formData.passport_front || formData.passport_back) ? 'has-files' : ''}`}>
+                        {(formData.passport_front ? 1 : 0) + (formData.passport_back ? 1 : 0)}/2
+                      </span>
+                    </div>
+                    <div className="client-doc-grid">
+                      <div className="client-doc-slot">
+                        <span className="client-doc-slot-label">{isAr ? 'الأمام (Recto)' : 'Recto (Front)'}</span>
+                        <ImageUpload
+                          bucket="clients"
+                          useCamera={true}
+                          currentImage={formData.passport_front}
+                          onUploadComplete={(url) => setFormData(prev => ({ ...prev, passport_front: url }))}
+                        />
                       </div>
-                      <div className="document-upload-box relative flex-1">
-                        <span className="text-[10px] text-center mb-1 block">Verso (Back)</span>
-                        <div className={`upload-preview-square ${formData.passport_back ? 'has-image' : ''}`}>
-                          {formData.passport_back ? (
-                            <img src={formData.passport_back} alt="Passport Back" />
-                          ) : (
-                            <Plus size={20} />
-                          )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, passport_back: url}))} />
-                        </div>
+                      <div className="client-doc-slot">
+                        <span className="client-doc-slot-label">{isAr ? 'الخلف (Verso)' : 'Verso (Back)'}</span>
+                        <ImageUpload
+                          bucket="clients"
+                          useCamera={true}
+                          currentImage={formData.passport_back}
+                          onUploadComplete={(url) => setFormData(prev => ({ ...prev, passport_back: url }))}
+                        />
                       </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Global AI Scan Button */}
-                <div className="mt-8 mb-4">
-                  <button 
+                <div className="client-ocr-action-box">
+                  <button
                     type="button"
-                    className="btn btn-primary w-full flex items-center justify-center gap-2 py-3"
+                    className="btn btn-primary client-ocr-btn"
                     onClick={(e) => {
                       e.preventDefault();
                       handleGlobalOCR();
                     }}
                     disabled={isScanning || (!formData.cin_front && !formData.cin_back && !formData.license_front && !formData.license_back && !formData.passport_front && !formData.passport_back)}
-                    style={{ fontSize: '1.1rem' }}
                   >
-                    {isScanning ? <Loader2 className="animate-spin" size={24} /> : <Search size={24} />}
+                    {isScanning ? <Loader2 className="animate-spin" size={20} /> : <Search size={20} />}
                     {isScanning
                       ? (isAr ? 'جاري التحليل...' : 'Analyse en cours...')
                       : (isAr ? 'استخراج جميع البيانات' : 'Extraire toutes les données')}
                   </button>
                   {ocrStatus && (
-                    <p
-                      className="text-center text-xs mt-2 font-medium"
-                      style={{ color: ocrStatus.type === 'error' ? '#ef4444' : '#22c55e' }}
-                    >
+                    <div className={`client-ocr-status ${ocrStatus.type}`}>
                       {ocrStatus.message}
-                    </p>
+                    </div>
                   )}
-                  <p className="text-center text-xs text-secondary mt-2">
+                  <p className="client-ocr-hint">
                     {isAr ? 'سيتم مسح جميع الوثائق المرفقة دفعة واحدة لملء الاستمارة' : 'Tous les documents téléchargés seront analysés en une seule fois pour remplir le formulaire'}
                   </p>
                 </div>

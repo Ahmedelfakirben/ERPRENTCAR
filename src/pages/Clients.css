@@ -51,40 +51,221 @@
   background-color: rgba(239, 68, 68, 0.08) !important;
 }
 
-/* Document Upload Styles */
-.document-upload-box {
-  background: var(--surface-2);
-  border-radius: var(--radius-lg);
-  padding: var(--spacing-3);
-  border: 1px solid var(--border);
+/* Client Modal Document Upload Section (scoped strictly to Clients modal) */
+.client-docs-section {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
 }
 
-.upload-preview-square {
+.client-docs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.client-docs-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.client-docs-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-md);
+  background: rgba(255, 107, 0, 0.1);
+  color: var(--gold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.client-docs-title h3 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text-1);
+  margin: 0;
+  line-height: 1.25;
+}
+
+.client-docs-title p {
+  font-size: 0.78rem;
+  color: var(--text-2);
+  margin: 2px 0 0;
+}
+
+.client-docs-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.client-doc-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 0.9rem 1rem;
+  transition: border-color 0.2s ease;
+}
+
+.client-doc-card:hover {
+  border-color: #cbd5e1;
+}
+
+.client-doc-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.7rem;
+}
+
+.client-doc-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-2);
+}
+
+.client-doc-card-title svg {
+  color: var(--gold);
+}
+
+.client-doc-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-3);
+}
+
+.client-doc-badge.has-files {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #059669;
+}
+
+.client-doc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.client-doc-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.client-doc-slot-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.client-doc-slot .input-group {
+  margin: 0;
+}
+
+.client-doc-slot .upload-dropzone {
+  height: 108px;
+  padding: 0.75rem 0.5rem;
+  border: 1.5px dashed #cbd5e1;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: none;
+  text-align: center;
+  gap: 0.35rem;
+  transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.15s ease;
+}
+
+.client-doc-slot .upload-dropzone:hover {
+  border-color: var(--gold);
+  background: rgba(255, 107, 0, 0.04);
+}
+
+.client-doc-slot .upload-dropzone span {
+  font-size: 0.75rem;
+  line-height: 1.25;
+  color: var(--text-2);
+}
+
+.client-doc-slot .image-preview-wrapper {
+  height: 108px;
+  padding: 0;
+  border-radius: var(--r-md);
+  border: 1.5px solid var(--gold);
+  background: #0f172a;
+  box-shadow: var(--shadow-xs);
+}
+
+.client-doc-slot .image-preview {
+  opacity: 1;
+}
+
+.client-ocr-action-box {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.client-ocr-btn {
   width: 100%;
-  aspect-ratio: 1.6 / 1; /* Aspect ratio similar to ID cards */
-  background: var(--surface-3);
-  border: 2px dashed var(--border);
-  border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  position: relative;
-  transition: all var(--t-fast);
+  gap: 0.55rem;
+  padding: 0.85rem 1.25rem;
+  font-size: 0.98rem;
+  font-weight: 700;
+  border-radius: var(--r-md);
 }
 
-.upload-preview-square.has-image {
-  border-style: solid;
-  border-color: var(--primary);
+.client-ocr-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
-.upload-preview-square img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.client-ocr-status {
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--r-sm);
 }
 
-.upload-preview-square:hover {
-  border-color: var(--primary);
-  background: rgba(var(--primary-rgb), 0.05);
+.client-ocr-status.success {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.client-ocr-status.error {
+  background: rgba(239, 68, 68, 0.1);
+  color: #b91c1c;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+}
+
+.client-ocr-hint {
+  text-align: center;
+  font-size: 0.76rem;
+  color: var(--text-3);
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .client-doc-grid {
+    grid-template-columns: 1fr;
+  }
 }
