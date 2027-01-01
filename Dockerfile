@@ -22,6 +22,7 @@ WORKDIR /app
 
 ENV NODE_ENV=production
 ENV PORT=80
+ENV NODE_OPTIONS="--max-old-space-size=256"
 
 # Copiar solo lo necesario para ejecutar el servidor en producción
 COPY --from=build /app/package.json ./package.json

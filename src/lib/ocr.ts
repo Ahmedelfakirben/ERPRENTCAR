@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { compressImageBlob } from '../utils/imageCompression';
 
 export interface OCRResult {
   full_name?: string;
@@ -18,13 +19,27 @@ interface EncodedImage {
   mimeType: string;
 }
 
+const OCR_CLIENT_TIMEOUT_MS = 55_000;
+
 async function fetchImageAsBase64(url: string, index: number): Promise<EncodedImage> {
   const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`Failed to fetch image #${index + 1} (HTTP ${response.status})`);
   }
 
-  const blob = await response.blob();
+  const rawBlob = await response.blob();
+  const { blob: optimizedBlob, wasCompressed } = await compressImageBlob(rawBlob, {
+    maxDimension: 1600,
+    quality: 0.85,
+    skipBelowBytes: 250 * 1024,
+  });
+
+  if (wasCompressed) {
+    console.log(
+      `[OCR] Optimized image #${index + 1}: ${Math.round(rawBlob.size / 1024)} KB -> ${Math.round(optimizedBlob.size / 1024)} KB`
+    );
+  }
+
   const base64Image = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -33,12 +48,12 @@ async function fetchImageAsBase64(url: string, index: number): Promise<EncodedIm
       resolve(commaIdx >= 0 ? base64data.slice(commaIdx + 1) : base64data);
     };
     reader.onerror = () => reject(new Error(`Failed to encode image #${index + 1}`));
-    reader.readAsDataURL(blob);
+    reader.readAsDataURL(optimizedBlob);
   });
 
   return {
     data: base64Image,
-    mimeType: blob.type || 'image/jpeg',
+    mimeType: optimizedBlob.type || 'image/jpeg',
   };
 }
 
@@ -63,14 +78,28 @@ export const scanDocument = async (imageUrls: string[]): Promise<OCRResult> => {
     const payload = JSON.stringify({ images });
     console.log(`[OCR] Sending ${images.length} image(s) (~${Math.round(payload.length / 1024)} KB) to /api/ocr...`);
 
-    const response = await fetch('/api/ocr', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${session.access_token}`,
-      },
-      body: payload,
-    });
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), OCR_CLIENT_TIMEOUT_MS);
+
+    let response: Response;
+    try {
+      response = await fetch('/api/ocr', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: payload,
+        signal: controller.signal,
+      });
+    } catch (fetchErr: any) {
+      if (fetchErr?.name === 'AbortError') {
+        throw new Error(`OCR timeout after ${OCR_CLIENT_TIMEOUT_MS / 1000}s`);
+      }
+      throw fetchErr;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
 
     const responseText = await response.text();
     let parsed: { data?: OCRResult; error?: string; code?: string; requestId?: string } = {};

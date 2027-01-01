@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Upload, X, Loader2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { compressImageFile } from '../../utils/imageCompression';
 
 interface ImageUploadProps {
   bucket: 'vehicles' | 'documents' | 'clients' | 'temp';
@@ -23,15 +24,17 @@ const ImageUpload: React.FC<ImageUploadProps> = ({ bucket, onUploadComplete, lab
         throw new Error('Vous devez slectionner une image.');
       }
 
-      const file = event.target.files[0];
-      const fileExt = file.name.split('.').pop();
+      const rawFile = event.target.files[0];
+      const { file: uploadFile, ext: fileExt } = await compressImageFile(rawFile, bucket);
       const fileName = `${Math.random()}.${fileExt}`;
       const filePath = fileName;
 
       // Upload to Supabase Storage
       const { error: uploadError } = await supabase.storage
         .from(bucket)
-        .upload(filePath, file);
+        .upload(filePath, uploadFile, {
+          contentType: uploadFile.type || undefined,
+        });
 
       if (uploadError) throw uploadError;
 
