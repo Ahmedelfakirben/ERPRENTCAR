@@ -1,5 +1,5 @@
 # Etapa 1: Compilación de la aplicación React con Vite
-FROM node:20-alpine as build
+FROM node:20-alpine AS build
 
 WORKDIR /app
 
@@ -12,20 +12,25 @@ RUN npm ci
 # Copiar el resto del código fuente
 COPY . .
 
-# Compilar para producción
+# Compilar para producción (sin incluir claves secretas en el bundle)
 RUN npm run build
 
-# Etapa 2: Servir la aplicación con Nginx
-FROM nginx:alpine
+# Etapa 2: Servir la SPA y el endpoint autenticado /api/ocr con Node
+FROM node:20-alpine
 
-# Copiar la configuración personalizada de Nginx
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+WORKDIR /app
 
-# Copiar el resultado de la compilación desde la etapa 1
-COPY --from=build /app/dist /usr/share/nginx/html
+ENV NODE_ENV=production
+ENV PORT=80
+
+# Copiar solo lo necesario para ejecutar el servidor en producción
+COPY --from=build /app/package.json ./package.json
+COPY --from=build /app/server.mjs ./server.mjs
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/node_modules/@google ./node_modules/@google
 
 # Exponer el puerto 80
 EXPOSE 80
 
-# Iniciar Nginx
-CMD ["nginx", "-g", "daemon off;"]
+# Iniciar servidor Node (SPA + /api/ocr + /api/health)
+CMD ["node", "server.mjs"]

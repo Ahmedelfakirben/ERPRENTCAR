@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { supabase } from './supabase';
 
 export interface OCRResult {
   full_name?: string;
@@ -13,105 +13,97 @@ export interface OCRResult {
   foreign_address?: string;
 }
 
-// Initialize the Google Generative AI client with the API key from environment variables
-const genAI = new GoogleGenerativeAI(import.meta.env.VITE_GEMINI_API_KEY);
+interface EncodedImage {
+  data: string;
+  mimeType: string;
+}
+
+async function fetchImageAsBase64(url: string, index: number): Promise<EncodedImage> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch image #${index + 1} (HTTP ${response.status})`);
+  }
+
+  const blob = await response.blob();
+  const base64Image = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64data = reader.result as string;
+      const commaIdx = base64data.indexOf(',');
+      resolve(commaIdx >= 0 ? base64data.slice(commaIdx + 1) : base64data);
+    };
+    reader.onerror = () => reject(new Error(`Failed to encode image #${index + 1}`));
+    reader.readAsDataURL(blob);
+  });
+
+  return {
+    data: base64Image,
+    mimeType: blob.type || 'image/jpeg',
+  };
+}
 
 export const scanDocument = async (imageUrls: string[]): Promise<OCRResult> => {
+  const startedAt = Date.now();
   try {
-    console.log(`Fetching ${imageUrls.length} image(s) for Gemini 2.5 Flash OCR...`);
-    
-    // Fetch all images and convert to Base64
-    const imageParts = await Promise.all(imageUrls.map(async (url) => {
-      const response = await fetch(url);
-      const blob = await response.blob();
-      
-      const base64Image = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-              const base64data = reader.result as string;
-              resolve(base64data.split(',')[1]);
-          };
-          reader.onerror = reject;
-          reader.readAsDataURL(blob);
+    console.log(`[OCR] Preparing ${imageUrls.length} image(s)...`);
+
+    const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !session?.access_token) {
+      console.error('[OCR] Missing active Supabase session', {
+        hasSession: Boolean(session),
+        sessionError: sessionError?.message,
       });
-
-      return {
-        inlineData: {
-          data: base64Image,
-          mimeType: blob.type
-        }
-      };
-    }));
-
-    // Check if API key is loaded
-    if (!import.meta.env.VITE_GEMINI_API_KEY) {
-      alert("La clave API de Gemini no se ha cargado. Por favor, asegúrate de reiniciar el servidor (npm run dev) después de añadir el archivo .env.");
-      throw new Error("Missing Gemini API Key. Restart dev server.");
+      throw new Error('Active session required for AI OCR');
     }
 
-    console.log('Sending image to Gemini 2.5 Flash...');
-    
-    // 2. Initialize Model (Using the latest stable 2.5 multimodal model)
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const images = await Promise.all(
+      imageUrls.map((url, idx) => fetchImageAsBase64(url, idx))
+    );
 
-    // 3. Prompt for exact JSON output
-    const prompt = `
-      You are an expert OCR system specialized in Moroccan identity documents.
-      You are receiving between 1 and 6 images. Each image may be a DIFFERENT document:
-        - Moroccan National ID Card (CIN) - front or back
-        - Moroccan Driver's License (Permis de Conduire) - front or back
-        - Passport - any page
-      
-      CRITICAL INSTRUCTIONS:
-      1. Analyze EVERY single image provided, regardless of its orientation (horizontal/landscape images are common for driver's licenses - STILL READ THEM).
-      2. Merge all information found across ALL images into ONE JSON object.
-      3. Return ONLY valid JSON. No markdown, no backticks, no explanation.
+    const payload = JSON.stringify({ images });
+    console.log(`[OCR] Sending ${images.length} image(s) (~${Math.round(payload.length / 1024)} KB) to /api/ocr...`);
 
-      WHAT TO LOOK FOR IN EACH DOCUMENT TYPE:
-      - CIN FRONT: full_name (in Latin script, uppercase), cin number (format: 1-2 letters + 5-6 digits e.g. L541131), birth_date, and birth_place (Lieu de naissance / مكان الولادة) if present.
-      - CIN BACK: address (residential address in French/Latin script)
-      - DRIVER'S LICENSE FRONT: driver_license number (Permis N° or N° Permis), license_delivery_date (Délivré le / Date de délivrance), license_expiry_date (Valable jusqu'au / Expire le / Expiration date)
-      - PASSPORT: passport number (starts with letters like AB, P, etc.), birth_place (Lieu de naissance / Place of birth), and any address listed in it (which represents the foreign_address / residential address abroad).
+    const response = await fetch('/api/ocr', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: payload,
+    });
 
-      OUTPUT FIELDS (use null if not found):
-      - "full_name": Person's full name in UPPERCASE
-      - "cin": National ID number, no spaces (e.g. "L541131")
-      - "birth_date": Date of birth as YYYY-MM-DD
-      - "address": Full residential address in Morocco, from back of CIN
-      - "driver_license": Driver's license number (e.g. "12/345678")
-      - "license_delivery_date": License issue date as YYYY-MM-DD
-      - "license_expiry_date": License expiration date as YYYY-MM-DD
-      - "passport": Passport number (e.g. "AB1234567")
-      - "birth_place": Place of birth (Lieu de naissance / مكان الولادة) extracted from CIN or Passport
-      - "foreign_address": Full residential address/domicile abroad, extracted from Passport pages (e.g. address on passport or visa)
+    const responseText = await response.text();
+    let parsed: { data?: OCRResult; error?: string; code?: string; requestId?: string } = {};
+    try {
+      parsed = responseText ? JSON.parse(responseText) : {};
+    } catch {
+      console.error('[OCR] Non-JSON response from /api/ocr', {
+        status: response.status,
+        preview: responseText.slice(0, 200),
+      });
+    }
 
-      EXAMPLE OUTPUT:
-      {
-        "full_name": "AHMED EL FAKIR",
-        "cin": "L541131",
-        "birth_date": "1994-08-06",
-        "address": "AV ALLAMA MHAND OURIAGHLI RES YOUSEF B N0 04 TETOUAN",
-        "driver_license": "12/345678",
-        "license_delivery_date": "2020-01-15",
-        "license_expiry_date": "2030-01-15",
-        "passport": "AB1234567",
-        "birth_place": "TETOUAN",
-        "foreign_address": "12 RUE DE LA PAIX, 75002 PARIS, FRANCE"
-      }
-    `;
+    if (!response.ok || !parsed.data) {
+      console.error('[OCR] Server OCR request failed', {
+        status: response.status,
+        code: parsed.code || 'UNKNOWN_ERROR',
+        requestId: parsed.requestId || null,
+        error: parsed.error || `HTTP ${response.status}`,
+        elapsedMs: Date.now() - startedAt,
+      });
+      throw new Error(
+        `OCR failed (${parsed.code || response.status}${parsed.requestId ? ` / ${parsed.requestId}` : ''}): ${parsed.error || 'Unknown error'}`
+      );
+    }
 
-    const result = await model.generateContent([prompt, ...imageParts]);
-    const responseText = result.response.text();
-    
-    // Clean potential markdown blocks from response just in case
-    const jsonStr = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
-    
-    console.log('Gemini JSON Response:', jsonStr);
-    
-    return JSON.parse(jsonStr) as OCRResult;
+    console.log('[OCR] Scan completed', {
+      requestId: parsed.requestId || null,
+      elapsedMs: Date.now() - startedAt,
+    });
 
+    return parsed.data;
   } catch (err) {
-    console.error('Gemini OCR Error:', err);
+    console.error('[OCR] Error during scanDocument:', err);
     throw err;
   }
 };
