@@ -19,6 +19,7 @@ const Clients = () => {
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form state
@@ -100,6 +101,7 @@ const Clients = () => {
     }
 
     setIsScanning(true);
+    setOcrStatus(null);
     try {
       const result = await scanDocument(urls);
       console.log('Processed Global OCR Result:', result);
@@ -131,15 +133,20 @@ const Clients = () => {
           return newState;
         });
 
+        const successMsg = isAr ? 'تم استخراج البيانات بنجاح! يرجى المراجعة.' : 'Données extraites avec succès ! Veuillez vérifier.';
+        setOcrStatus({ type: 'success', message: successMsg });
         // Show success alert and scroll to top for review
-        alert(isAr ? 'تم استخراج البيانات بنجاح! يرجى المراجعة.' : 'Données extraites avec succès ! Veuillez vérifier.');
+        alert(successMsg);
         const modal = document.querySelector('.modal-content');
         if (modal) {
           modal.scrollTo({ top: 0, behavior: 'smooth' });
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('OCR Error:', err);
+      const detail = err?.message ? ` (${err.message})` : '';
+      const errMsg = (isAr ? 'فشل المسح الضوئي للذكاء الاصطناعي' : 'Échec du scan IA') + detail;
+      setOcrStatus({ type: 'error', message: errMsg });
       alert(isAr ? 'فشل المسح الضوئي للذكاء الاصطناعي' : 'Échec du scan IA');
     } finally {
       setIsScanning(false);
@@ -473,7 +480,7 @@ const Clients = () => {
                             bucket="clients" 
                             useCamera={true}
                             onUploadComplete={(url) => {
-                              setFormData({...formData, cin_front: url});
+                              setFormData(prev => ({...prev, cin_front: url}));
                             }} 
                           />
                         </div>
@@ -487,7 +494,7 @@ const Clients = () => {
                           ) : (
                             <Plus size={20} />
                           )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData({...formData, cin_back: url})} />
+                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, cin_back: url}))} />
                         </div>
                       </div>
                     </div>
@@ -505,7 +512,7 @@ const Clients = () => {
                           ) : (
                             <Plus size={20} />
                           )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData({...formData, license_front: url})} />
+                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, license_front: url}))} />
                         </div>
                       </div>
                       <div className="document-upload-box relative flex-1">
@@ -516,7 +523,7 @@ const Clients = () => {
                           ) : (
                             <Plus size={20} />
                           )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData({...formData, license_back: url})} />
+                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, license_back: url}))} />
                         </div>
                       </div>
                     </div>
@@ -534,7 +541,7 @@ const Clients = () => {
                           ) : (
                             <Plus size={20} />
                           )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData({...formData, passport_front: url})} />
+                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, passport_front: url}))} />
                         </div>
                       </div>
                       <div className="document-upload-box relative flex-1">
@@ -545,7 +552,7 @@ const Clients = () => {
                           ) : (
                             <Plus size={20} />
                           )}
-                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData({...formData, passport_back: url})} />
+                          <ImageUpload bucket="clients" useCamera={true} onUploadComplete={(url) => setFormData(prev => ({...prev, passport_back: url}))} />
                         </div>
                       </div>
                     </div>
@@ -555,17 +562,28 @@ const Clients = () => {
                 {/* Global AI Scan Button */}
                 <div className="mt-8 mb-4">
                   <button 
+                    type="button"
                     className="btn btn-primary w-full flex items-center justify-center gap-2 py-3"
                     onClick={(e) => {
                       e.preventDefault();
                       handleGlobalOCR();
                     }}
-                    disabled={isScanning || (!formData.cin_front && !formData.license_front && !formData.passport_front)}
+                    disabled={isScanning || (!formData.cin_front && !formData.cin_back && !formData.license_front && !formData.license_back && !formData.passport_front && !formData.passport_back)}
                     style={{ fontSize: '1.1rem' }}
                   >
                     {isScanning ? <Loader2 className="animate-spin" size={24} /> : <Search size={24} />}
-                    {isAr ? 'استخراج جميع البيانات' : 'Extraire toutes les données'}
+                    {isScanning
+                      ? (isAr ? 'جاري التحليل...' : 'Analyse en cours...')
+                      : (isAr ? 'استخراج جميع البيانات' : 'Extraire toutes les données')}
                   </button>
+                  {ocrStatus && (
+                    <p
+                      className="text-center text-xs mt-2 font-medium"
+                      style={{ color: ocrStatus.type === 'error' ? '#ef4444' : '#22c55e' }}
+                    >
+                      {ocrStatus.message}
+                    </p>
+                  )}
                   <p className="text-center text-xs text-secondary mt-2">
                     {isAr ? 'سيتم مسح جميع الوثائق المرفقة دفعة واحدة لملء الاستمارة' : 'Tous les documents téléchargés seront analysés en une seule fois pour remplir le formulaire'}
                   </p>

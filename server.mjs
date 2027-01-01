@@ -43,7 +43,12 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT || (IS_PROD ? 80 : 3001));
 const DIST_DIR = path.resolve(__dirname, 'dist');
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
-const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.5-flash').trim();
+const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+const GEMINI_FALLBACK_MODEL = (
+  process.env.GEMINI_FALLBACK_MODEL ||
+  (GEMINI_MODEL === 'gemini-3.5-flash-lite' ? 'gemini-3.5-flash' : 'gemini-3.5-flash-lite')
+).trim();
+const GEMINI_TIMEOUT_MS = 45_000;
 const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
@@ -431,54 +436,66 @@ async function handleOcr(req, res) {
     mimeTypes: mimeList,
   });
 
-  // 6. Call Gemini API server-side
+  // 6. Call Gemini API server-side (with automatic fallback on transient 503/429)
+  const modelsToTry = [GEMINI_MODEL];
+  if (GEMINI_FALLBACK_MODEL && GEMINI_FALLBACK_MODEL !== GEMINI_MODEL) {
+    modelsToTry.push(GEMINI_FALLBACK_MODEL);
+  }
+
+  let lastErr = null;
+  let usedModel = GEMINI_MODEL;
+  let responseText = null;
   const geminiStart = Date.now();
-  try {
-    const model = genAI.getGenerativeModel({
-      model: GEMINI_MODEL,
-      generationConfig: {
-        responseMimeType: 'application/json',
-      },
-    });
 
-    const result = await model.generateContent([OCR_PROMPT, ...imageParts]);
-    const geminiMs = Date.now() - geminiStart;
-    const responseText = result.response.text();
-    const jsonStr = responseText.replace(/```json/gi, '').replace(/```/g, '').trim();
-
-    let parsedResult;
+  for (let attempt = 0; attempt < modelsToTry.length; attempt++) {
+    const modelName = modelsToTry[attempt];
+    usedModel = modelName;
+    const attemptStart = Date.now();
     try {
-      parsedResult = JSON.parse(jsonStr);
-    } catch (parseErr) {
-      log('ERROR', 'OCR', `[${reqId}] Failed to parse Gemini JSON output`, {
-        geminiMs,
-        responseLength: responseText.length,
-        preview: jsonStr.slice(0, 200),
-        parseError: parseErr.message,
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        generationConfig: {
+          responseMimeType: 'application/json',
+        },
       });
-      return sendJson(res, 502, {
-        error: 'Gemini returned an unreadable OCR response',
-        code: 'GEMINI_INVALID_JSON',
-        requestId: reqId,
+
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => {
+          const timeoutErr = new Error(`Gemini request timed out after ${GEMINI_TIMEOUT_MS}ms`);
+          timeoutErr.status = 504;
+          reject(timeoutErr);
+        }, GEMINI_TIMEOUT_MS);
       });
+
+      const result = await Promise.race([
+        model.generateContent([OCR_PROMPT, ...imageParts]),
+        timeoutPromise,
+      ]);
+
+      responseText = result.response.text();
+      break;
+    } catch (err) {
+      lastErr = err;
+      const status = err?.status || err?.statusCode || null;
+      const isRetryable = status === 503 || status === 429 || status === 504;
+      log('WARN', 'OCR', `[${reqId}] Model attempt failed`, {
+        model: modelName,
+        attempt: attempt + 1,
+        attemptMs: Date.now() - attemptStart,
+        upstreamStatus: status,
+        willFallback: isRetryable && attempt + 1 < modelsToTry.length,
+        message: err?.message || String(err),
+      });
+      if (!isRetryable) {
+        break;
+      }
     }
+  }
 
-    const extractedFields = Object.entries(parsedResult)
-      .filter(([, value]) => value !== null && value !== undefined && value !== '')
-      .map(([key]) => key);
+  const geminiMs = Date.now() - geminiStart;
 
-    log('INFO', 'OCR', `[${reqId}] Completed successfully`, {
-      geminiMs,
-      totalMs: Date.now() - reqStart,
-      extractedFields,
-    });
-
-    return sendJson(res, 200, {
-      data: parsedResult,
-      requestId: reqId,
-    });
-  } catch (err) {
-    const geminiMs = Date.now() - geminiStart;
+  if (responseText === null) {
+    const err = lastErr;
     const upstreamStatus = err?.status || err?.statusCode || null;
     const errorMessage = err?.message || 'Unknown Gemini API error';
 
@@ -493,10 +510,16 @@ async function handleOcr(req, res) {
     } else if (upstreamStatus === 429) {
       errorCode = 'GEMINI_QUOTA_EXCEEDED';
       clientStatus = 429;
+    } else if (upstreamStatus === 503) {
+      errorCode = 'GEMINI_OVERLOADED';
+      clientStatus = 503;
+    } else if (upstreamStatus === 504) {
+      errorCode = 'GEMINI_TIMEOUT';
+      clientStatus = 504;
     }
 
     log('ERROR', 'OCR', `[${reqId}] Gemini call failed`, {
-      model: GEMINI_MODEL,
+      model: usedModel,
       geminiMs,
       totalMs: Date.now() - reqStart,
       upstreamStatus,
@@ -511,6 +534,42 @@ async function handleOcr(req, res) {
       requestId: reqId,
     });
   }
+
+  const jsonStr = responseText.replace(/```json/gi, '').replace(/```/g, '').trim();
+
+  let parsedResult;
+  try {
+    parsedResult = JSON.parse(jsonStr);
+  } catch (parseErr) {
+    log('ERROR', 'OCR', `[${reqId}] Failed to parse Gemini JSON output`, {
+      model: usedModel,
+      geminiMs,
+      responseLength: responseText.length,
+      preview: jsonStr.slice(0, 200),
+      parseError: parseErr.message,
+    });
+    return sendJson(res, 502, {
+      error: 'Gemini returned an unreadable OCR response',
+      code: 'GEMINI_INVALID_JSON',
+      requestId: reqId,
+    });
+  }
+
+  const extractedFields = Object.entries(parsedResult)
+    .filter(([, value]) => value !== null && value !== undefined && value !== '')
+    .map(([key]) => key);
+
+  log('INFO', 'OCR', `[${reqId}] Completed successfully`, {
+    model: usedModel,
+    geminiMs,
+    totalMs: Date.now() - reqStart,
+    extractedFields,
+  });
+
+  return sendJson(res, 200, {
+    data: parsedResult,
+    requestId: reqId,
+  });
 }
 
 async function serveStatic(req, res, pathname) {
